@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aplikasi Nilai Mahasiswa (Firestore)</title>
+  <style>
+    * {margin: 0; padding: 0; box-sizing: border-box;}
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+      min-height:100vh; padding:20px;
+    }
+    .container {max-width: 1200px; margin: 0 auto;}
+    h1{text-align:center;color:white;font-size:2.5rem;margin-bottom:30px;text-shadow:2px 2px 4px rgba(0,0,0,0.2);}
+    .form-card{background:white;border-radius:20px;padding:30px;box-shadow:0 10px 30px rgba(0,0,0,0.3);margin-bottom:30px;}
+    .form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:20px;}
+    input{padding:15px;border:2px solid #e0e0e0;border-radius:10px;font-size:1rem;transition:all 0.3s ease;}
+    input:focus{outline:none;border-color:#667eea;box-shadow:0 0 0 3px rgba(102,126,234,0.1);}
+    .btn-primary{width:100%;padding:15px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;border:none;border-radius:10px;font-size:1.1rem;font-weight:bold;cursor:pointer;}
+    table{width:100%;border-collapse:collapse;}
+    thead{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;}
+    th,td{padding:15px;text-align:left;}
+    .grade{display:inline-block;padding:5px 15px;border-radius:20px;font-weight:bold;}
+    .grade-A{background:#4caf50;color:white;}
+    .grade-B{background:#2196f3;color:white;}
+    .grade-C{background:#ff9800;color:white;}
+    .grade-D{background:#ff5722;color:white;}
+    .grade-E{background:#f44336;color:white;}
+    .btn-delete{background:#f44336;color:white;border:none;padding:8px 16px;border-radius:5px;cursor:pointer;}
+    .btn-delete:hover{background:#d32f2f;}
+    .empty-state{text-align:center;padding:40px;color:#999;}
+    footer{text-align:center;color:white;margin-top:30px;}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📘 Aplikasi Nilai Mahasiswa (Firestore)</h1>
+
+    <form id="form-nilai" class="form-card">
+      <div class="form-row">
+        <input type="text" id="nim" placeholder="NIM" required>
+        <input type="text" id="nama" placeholder="Nama Lengkap" required>
+      </div>
+
+      <div class="form-row">
+        <input type="number" id="tugas" placeholder="Nilai Tugas (0-100)" min="0" max="100" required>
+        <input type="number" id="uts" placeholder="Nilai UTS (0-100)" min="0" max="100" required>
+        <input type="number" id="uas" placeholder="Nilai UAS (0-100)" min="0" max="100" required>
+      </div>
+
+      <button type="submit" class="btn-primary">💾 Simpan Data</button>
+    </form>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>NIM</th>
+            <th>Nama</th>
+            <th>Tugas</th>
+            <th>UTS</th>
+            <th>UAS</th>
+            <th>Nilai Akhir</th>
+            <th>Grade</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <tr class="empty-state">
+            <td colspan="8">Belum ada data mahasiswa. Silakan tambahkan data baru.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    <p>© 2025 Aplikasi Nilai Mahasiswa | Dibuat Oleh Nandicho Naufal Riza</p>
+  </footer>
+
+  <!-- FIREBASE FIRESTORE -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      getDocs,
+      deleteDoc,
+      doc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+    // ✅ KONFIGURASI FIREBASE BARU
+    const firebaseConfig = {
+      apiKey: "AIzaSyC8aP32qnxpDEB_M3d4aHNs0YhFvbqEi3Y",
+      authDomain: "aplikasi-nilai-mahasiswa-21457.firebaseapp.com",
+      projectId: "aplikasi-nilai-mahasiswa-21457",
+      storageBucket: "aplikasi-nilai-mahasiswa-21457.firebasestorage.app",
+      messagingSenderId: "1078303268651",
+      appId: "1:1078303268651:web:6cea6a13515c624bc5af6e",
+      measurementId: "G-SYGSZ6S9LX"
+    };
+
+    // 🔥 INISIALISASI FIREBASE & FIRESTORE
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const mahasiswaRef = collection(db, "mahasiswa");
+
+    // 🔢 Fungsi bantu hitung nilai akhir & grade
+    function calculateFinalGrade(tugas, uts, uas) {
+      return (tugas * 0.3) + (uts * 0.35) + (uas * 0.35);
+    }
+    function getGrade(score) {
+      if (score >= 85) return 'A';
+      if (score >= 70) return 'B';
+      if (score >= 60) return 'C';
+      if (score >= 50) return 'D';
+      return 'E';
+    }
+
+    // 📊 Fungsi render tabel
+    function renderTable(snapshot) {
+      const tbody = document.getElementById("table-body");
+      if (snapshot.empty) {
+        tbody.innerHTML = '<tr class="empty-state"><td colspan="8">Belum ada data mahasiswa.</td></tr>';
+        return;
+      }
+
+      let rows = "";
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        const finalScore = calculateFinalGrade(data.tugas, data.uts, data.uas);
+        const grade = getGrade(finalScore);
+        rows += `
+          <tr>
+            <td>${data.nim}</td>
+            <td>${data.nama}</td>
+            <td>${data.tugas}</td>
+            <td>${data.uts}</td>
+            <td>${data.uas}</td>
+            <td>${finalScore.toFixed(2)}</td>
+            <td><span class="grade grade-${grade}">${grade}</span></td>
+            <td><button class="btn-delete" data-id="${docSnap.id}">🗑️ Hapus</button></td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = rows;
+
+      // 🔥 Event hapus data
+      document.querySelectorAll(".btn-delete").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          const id = e.target.getAttribute("data-id");
+          if (confirm("Yakin ingin menghapus data ini?")) {
+            await deleteDoc(doc(db, "mahasiswa", id));
+          }
+        });
+      });
+    }
+
+    // 👂 Real-time listener Firestore
+    onSnapshot(mahasiswaRef, (snapshot) => {
+      renderTable(snapshot);
+    });
+
+    // ➕ Tambah data mahasiswa
+    document.getElementById("form-nilai").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nim = document.getElementById("nim").value.trim();
+      const nama = document.getElementById("nama").value.trim();
+      const tugas = parseFloat(document.getElementById("tugas").value);
+      const uts = parseFloat(document.getElementById("uts").value);
+      const uas = parseFloat(document.getElementById("uas").value);
+
+      if (!nim || !nama) return alert("Lengkapi data mahasiswa!");
+      try {
+        await addDoc(mahasiswaRef, { nim, nama, tugas, uts, uas });
+        e.target.reset();
+      } catch (err) {
+        console.error("Gagal menambah data:", err);
+        alert("Terjadi kesalahan saat menyimpan data.");
+      }
+    });
+  </script>
+</body>
+</html>
